@@ -1,0 +1,50 @@
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: dwh_mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "YourStrong!Passw0rd"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql_data:/var/opt/mssql
+      - ./scripts:/workspace/scripts:ro
+      - ./datasets:/workspace/datasets:ro
+      - ./tests:/workspace/tests:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'YourStrong!Passw0rd' -Q 'SELECT 1' -C || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  metabase:
+    image: metabase/metabase:latest
+    container_name: dwh_metabase
+    depends_on:
+      mssql:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    volumes:
+      - metabase_data:/metabase-data
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+
+  # ── NEW: Streamlit Dashboard ──────────────────────────────────────────────
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: dwh_dashboard
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./datasets:/app/datasets:ro   # mount datasets vào app
+    restart: unless-stopped
+
+volumes:
+  mssql_data:
+  metabase_data:
+  dashboard_data:
